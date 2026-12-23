@@ -19,7 +19,7 @@ Any payment in USDG that you can put in a list:
 
 The files call each one a "bill", but the agent works the same for all of them. For another rule or another source, such as your own invoice system, change `bills.ts`.
 
-**Trades and app calls:** Veris can check these too, but this starter doesn't send them yet. You can build that part yourself with `veris.ts`: ask first, then act only on **allow**. The [developer guide](https://verisproof.org/docs) shows what to send.
+**Trades and app calls:** Veris can check these too, but this starter doesn't send them yet. You can build that part yourself: see [Ask about a trade or an app call](#ask-about-a-trade-or-an-app-call).
 
 ## What you need
 
@@ -111,4 +111,56 @@ You get 5 free checks. After that a check costs $0.05 today. The agent never pay
 - `veris.ts` talks to the private AI and Veris. Reuse it as it is.
 - `agent.ts` puts it together and sends the payment.
 
-Payments can't be undone. This code comes as it is, without a warranty. MIT license.
+## Ask about a trade or an app call
+
+`veris.ts` works for these too. You write what the agent wants to do and the code that does it. This example asks about a trade:
+
+```ts
+import { privateKeyToAccount } from 'viem/accounts';
+import { ask, decide } from './veris.ts';
+
+const set = (name: string) => process.env[name] ?? '';
+
+// The same action twice: in the words for Veris, and in the words for the AI.
+const action = { action: 'trade', side: 'buy', asset: 'NVDA', quantity: 0.01 };
+const yes = '{"action":"buy","asset":"NVDA","quantity":0.01}';
+
+const { text, stamp } = await decide(set('AI_KEY'), set('AI_MODEL'), [
+  'You are a careful agent. Decide whether to do this. <your facts here>',
+  'Answer with one line of JSON and nothing else.',
+  `To do it: ${yes}`,
+  'To hold: {"action":"hold"}',
+].join('\n'));
+
+if (text.includes('"hold"')) {
+  console.log('The AI wants to hold.');
+} else {
+  const account = privateKeyToAccount(set('AGENT_PRIVATE_KEY') as `0x${string}`);
+  const answer = await ask(
+    { key: set('VERIS_KEY'), guardId: set('GUARD_ID'), account, mostForACheck: 0n },
+    { ...action, reason: 'Why the agent wants this', ai: stamp },
+  );
+  console.log(answer.decision, answer.message);
+  if (answer.decision === 'allow') {
+    // Your own code goes here. Do exactly this action, nothing else.
+  }
+}
+```
+
+Save it as `trade.ts` in this folder and run `node --env-file=settings.env trade.ts`. It asks the AI and Veris for real, so it uses up a check. It doesn't trade.
+
+For an app call, change only these two lines:
+
+```ts
+const action = { action: 'contract-call', contract: '0x3333333333333333333333333333333333333333', selector: '0xa9059cbb', valueEth: 0 };
+const yes = '{"action":"call","contract":"0x3333333333333333333333333333333333333333","function":"0xa9059cbb","value":0}';
+```
+
+- The contract above is invented. `selector` is the function's 4-byte id, and `valueEth` is the ETH you send with the call.
+- Turn on **Trades** or **App calls** when you set the limits, and allow the stock token, or the contract and its function.
+- Both lines must describe the same action. If the AI decided something else, Veris blocks it.
+- We have made real payments with this agent, but not yet a real trade or app call. Start small.
+
+The [developer guide](https://verisproof.org/docs) lists every field and limit.
+
+Payments, trades and app calls can't be undone. This code comes as it is, without a warranty. MIT license.
