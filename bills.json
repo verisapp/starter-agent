@@ -1,0 +1,9 @@
+[
+  {
+    "id": "example-1",
+    "to": "0x1111111111111111111111111111111111111111",
+    "amount": 0.5,
+    "due": "2026-12-01",
+    "note": "Invented example. Replace the address, the amount and this note."
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "name": "veris-starter-agent",
+  "version": "0.1.0",
+  "description": "A small payments agent that decides with a private AI and asks Veris before it pays.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "wallet": "node agent.ts wallet",
+    "sign": "node agent.ts sign",
+    "status": "node agent.ts status",
+    "practice": "node agent.ts practice",
+    "pay": "node agent.ts pay"
+  },
+  "dependencies": { "viem": "2.57.17" }
+}
