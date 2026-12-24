@@ -10,32 +10,35 @@ function service(name: string, real: string): string {
   if (url !== real && !local(url)) throw new Error(`${name} may only point to this computer.`);
   return url;
 }
-const AI_URL = service('TEST_AI_URL', 'https://api.redpill.ai');
+/** Two ways to the same kind of private AI. The key says which one: OffRouter's keys start with off_sk_. */
+const REDPILL = { provider: 'phala', url: service('TEST_AI_URL', 'https://api.redpill.ai'), model: 'google/gemma-4-31b-it', receiptHeader: 'x-receipt-id', receipts: '/v1/aci/receipts/' } as const;
+const OFFROUTER = { provider: 'offrouter', url: service('TEST_OFFROUTER_URL', 'https://offrouter.org'), model: 'gemma-4-31b', receiptHeader: 'x-offrouter-receipt', receipts: '/v1/private/receipts/' } as const;
 const VERIS_URL = service('TEST_VERIS_URL', 'https://verisproof.org');
 
 const USDG = '0x5fc5360d0400a0fd4f2af552add042d716f1d168';
 const NETWORK = 'eip155:4663';
 
 /** The AI's signed receipt and its exact reply. Good for one check, for 10 minutes. */
-export type Stamp = { provider: 'phala'; receipt: unknown; reply: string };
+export type Stamp = { provider: 'phala' | 'offrouter'; receipt: unknown; reply: string };
 export type Answer = { checkId: string; decision: 'allow' | 'block'; message: string; rules: string[]; ai: { status: string; step?: string } };
 
-/** One question to the private AI. Returns its words and the stamp that proves them. */
+/** One question to the private AI. Returns its words and the stamp that proves them. An empty model means the usual one. */
 export async function decide(key: string, model: string, prompt: string): Promise<{ text: string; stamp: Stamp }> {
+  const ai = key.startsWith('off_sk_') ? OFFROUTER : REDPILL;
   const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json' };
-  const response = await fetch(`${AI_URL}/v1/chat/completions`, {
+  const response = await fetch(`${ai.url}/v1/chat/completions`, {
     method: 'POST', headers, signal: AbortSignal.timeout(60_000),
-    body: JSON.stringify({ model, max_tokens: 300, temperature: 0, stream: false, messages: [{ role: 'user', content: prompt }] }),
+    body: JSON.stringify({ model: model || ai.model, max_tokens: 600, temperature: 0, stream: false, messages: [{ role: 'user', content: prompt }] }),
   });
-  const id = response.headers.get('x-receipt-id');
-  if (!response.ok) throw new Error(`The AI did not answer (HTTP ${response.status}).${response.status === 401 ? ' Check AI_KEY.' : ''}`);
-  if (!id) throw new Error('The AI gave no receipt. Use a model that runs in Phala\'s private AI.');
+  const id = response.headers.get(ai.receiptHeader);
+  if (!response.ok) throw new Error(`The AI did not answer (HTTP ${response.status}).${response.status === 401 ? ' Check AI_KEY.' : response.status === 404 ? ' Check AI_MODEL.' : ''}`);
+  if (!id) throw new Error('The AI gave no receipt. Use a private model: see AI_MODEL in the guide.');
   // Keep the exact bytes: the receipt is signed over them.
   const raw = Buffer.from(await response.arrayBuffer());
-  const receipt = await fetch(`${AI_URL}/v1/aci/receipts/${encodeURIComponent(id)}`, { headers, signal: AbortSignal.timeout(30_000) });
+  const receipt = await fetch(`${ai.url}${ai.receipts}${encodeURIComponent(id)}`, { headers, signal: AbortSignal.timeout(30_000) });
   if (!receipt.ok) throw new Error(`The AI's receipt could not be read (HTTP ${receipt.status}).`);
   const reply = JSON.parse(raw.toString('utf8')) as { choices?: { message?: { content?: string } }[] };
-  return { text: reply.choices?.[0]?.message?.content ?? '', stamp: { provider: 'phala', receipt: await receipt.json(), reply: raw.toString('base64') } };
+  return { text: reply.choices?.[0]?.message?.content ?? '', stamp: { provider: ai.provider, receipt: await receipt.json(), reply: raw.toString('base64') } };
 }
 
 type Settings = { key: string; guardId: string; account: PrivateKeyAccount; mostForACheck: bigint };

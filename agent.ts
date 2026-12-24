@@ -1,7 +1,8 @@
 // A small payments agent. For each bill that is due it asks a private AI, then Veris, and pays only on "allow".
 //
 //   npm run wallet     makes the agent's own wallet (once)
-//   npm run sign       signs the message from "Set limits" on verisproof.org
+//   npm run sign       signs the message that verisproof.org shows
+//   npm run connect    saves the lines that verisproof.org gives you in settings.env
 //   npm run status     shows the wallet, the settings and the bills. Free, asks nobody
 //   npm run practice   asks the AI and Veris about each bill, sends no payment to anyone on the list
 //   npm run pay        the same, then really pays. Needs LIVE=yes in settings.env
@@ -54,7 +55,7 @@ function account(): PrivateKeyAccount {
 
 /** Signs the pasted Veris message, and only if it is exactly that message for this wallet. */
 async function signProof(wallet: PrivateKeyAccount): Promise<void> {
-  console.log('Paste the message from "Set limits" and press Enter:\n');
+  console.log('Paste the message from verisproof.org and press Enter:\n');
   const lines: string[] = [];
   for await (const line of createInterface({ input: process.stdin })) {
     if (line.trim() || lines.length) lines.push(line.trimEnd());
@@ -65,6 +66,31 @@ async function signProof(wallet: PrivateKeyAccount): Promise<void> {
   const time = /^Issued: (\d{4}-\d\d-\d\dT[\d:.]+Z)$/m.exec(text)?.[1] ?? '';
   if (text !== proofText(wallet.address, version, time)) throw new Stop(`This is not the Veris message for this agent's wallet (${wallet.address}). Nothing was signed.`);
   console.log(`\nPaste this in the Signature field:\n\n${await wallet.signMessage({ message: text })}`);
+}
+
+/** Saves the lines from verisproof.org. Only these three settings, and only in the form Veris makes them. */
+async function connect(): Promise<void> {
+  if (!existsSync(SETTINGS)) throw new Stop('No settings yet. Run: npm run wallet');
+  const forms: Record<string, RegExp> = { VERIS_KEY: /^vk_[0-9a-f]{64}$/, GUARD_ID: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, MAX_PAYMENT_USDG: /^\d{1,9}(\.\d{1,6})?$/ };
+  const found: Record<string, string> = {};
+  console.log('Paste the lines from verisproof.org and press Enter:\n');
+  for await (const line of createInterface({ input: process.stdin })) {
+    const [, name, value] = /^\s*([A-Z_]+)=(\S*)\s*$/.exec(line) ?? [];
+    if (name && forms[name]) {
+      if (!forms[name].test(value)) throw new Stop(`${name} is not complete. Copy the lines again. Nothing was saved.`);
+      found[name] = value;
+    }
+    if (Object.keys(found).length === Object.keys(forms).length) break;
+  }
+  if (Object.keys(found).length !== Object.keys(forms).length) throw new Stop('Some lines are missing. Copy them again. Nothing was saved.');
+  let text = readFileSync(SETTINGS, 'utf8');
+  for (const [name, value] of Object.entries(found)) {
+    const line = new RegExp(`^${name}=.*?(\\r?)$`, 'm');
+    if (!line.test(text)) throw new Stop(`settings.env has no ${name} line. Nothing was saved.`);
+    text = text.replace(line, (_, end: string) => `${name}=${value}${end}`);
+  }
+  writeFileSync(SETTINGS, text, { mode: 0o600 });
+  console.log(`\nSaved. ${setting('AI_KEY') ? 'Next: npm run practice' : 'Next: put your private AI key after AI_KEY= in settings.env, then run: npm run practice'}`);
 }
 
 function number(name: string, least: number): number {
@@ -135,7 +161,7 @@ async function run(mode: 'status' | 'practice' | 'pay'): Promise<void> {
 
     let allowed = false;
     try {
-      const { text, stamp } = await decide(setting('AI_KEY'), setting('AI_MODEL') || 'google/gemma-4-31b-it', question(bill, today));
+      const { text, stamp } = await decide(setting('AI_KEY'), setting('AI_MODEL'), question(bill, today));
       const payment = readDecision(text, bill, most);
       console.log(`  Private AI: ${payment ? 'pay' : 'hold'}`);
       if (!payment) continue;
@@ -168,8 +194,9 @@ const mode = process.argv[2] ?? 'status';
 try {
   if (mode === 'wallet') newWallet();
   else if (mode === 'sign') await signProof(account());
+  else if (mode === 'connect') await connect();
   else if (mode === 'status' || mode === 'practice' || mode === 'pay') await run(mode);
-  else throw new Stop('Use: npm run wallet, sign, status, practice or pay.');
+  else throw new Stop('Use: npm run wallet, sign, connect, status, practice or pay.');
 } catch (error) {
   console.error(`\n${error instanceof Stop ? 'Stopped' : 'Something went wrong'}: ${reason(error)}${error instanceof Stop ? '' : '\nThe run stopped here. Run "npm run status" before you try again.'}`);
   process.exitCode = 1;

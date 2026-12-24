@@ -25,7 +25,7 @@ The files call each one a "bill", but the agent works the same for all of them. 
 
 - Node.js 22.18 or newer
 - A wallet to log in to Veris
-- An API key from [redpill.ai](https://redpill.ai) (Phala's private AI). You pay them for what the agent asks.
+- An API key for private AI, from [redpill.ai](https://redpill.ai) (paid by card) or [offrouter.org](https://offrouter.org) (paid in USDG or USDC). You pay them for what the agent asks.
 - For real payments: a little USDG, and a little ETH on Robinhood Chain for network fees
 
 ## Set it up
@@ -43,7 +43,9 @@ This prints the wallet's address and creates `settings.env`. Never share that fi
 
 **2. Add your agent on Veris**
 
-Log in at [verisproof.org/app](https://verisproof.org/app) and add an agent. Then choose **Set limits**:
+The easy way: open [Create a private agent](https://verisproof.org/app/create-agent) and follow the page. It shows each command, and at the end `npm run connect` saves its lines in `settings.env`.
+
+Or do it by hand. Log in at [verisproof.org/app](https://verisproof.org/app) and add an agent. Then choose **Set limits**:
 
 - Enter the address from step 1.
 - Turn on **Payments** and choose your limits. Only allow the addresses you want to pay.
@@ -53,7 +55,8 @@ Log in at [verisproof.org/app](https://verisproof.org/app) and add an agent. The
 
 | Setting | Where it comes from |
 |---|---|
-| `AI_KEY` | redpill.ai |
+| `AI_KEY` | redpill.ai or offrouter.org. The agent sees which one it is |
+| `AI_MODEL` | Leave it empty to use Gemma 4 31B. On OffRouter, only models with `e2ee.version` 2 in its [model list](https://offrouter.org/v1/models) work with Veris |
 | `VERIS_KEY` | The key you create on your agent's page |
 | `GUARD_ID` | "Guard ID" on the guard's page, after you save your limits |
 

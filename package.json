@@ -8,6 +8,7 @@
   "scripts": {
     "wallet": "node agent.ts wallet",
     "sign": "node agent.ts sign",
+    "connect": "node agent.ts connect",
     "status": "node agent.ts status",
     "practice": "node agent.ts practice",
     "pay": "node agent.ts pay"
